@@ -5,14 +5,17 @@ use std::io::Write;
 
 #[cfg(feature = "bzip2")]
 use bzip2::write::BzEncoder;
-#[cfg(feature = "flate2")]
-use flate2::write::GzEncoder;
-#[cfg(feature = "flate2")]
-use flate2::write::ZlibEncoder;
+#[cfg(all(feature = "flate2", not(feature = "sirocco")))]
+use flate2::write::{GzEncoder, ZlibEncoder};
 #[cfg(feature = "xz")]
 use xz::write::XzEncoder;
 #[cfg(feature = "zstd")]
 use zstd::stream::write::Encoder as ZstdEncoder;
+
+#[cfg(feature = "sirocco")]
+type GzEncoder<W> = sirocco::deflate::Writer<W>;
+#[cfg(feature = "sirocco")]
+type ZlibEncoder<W> = sirocco::deflate::Writer<W>;
 
 use crate::Format;
 
@@ -42,14 +45,26 @@ impl<W: Write> AnyEncoder<W> {
     pub fn new(writer: W, format: Format, compression: Compression) -> Result<Self, Error> {
         match format {
             Format::Verbatim => Ok(Self::Verbatim(writer)),
-            #[cfg(feature = "flate2")]
+            #[cfg(all(feature = "flate2", not(feature = "sirocco")))]
             Format::Gz => Ok(Self::Gz(GzEncoder::new(writer, compression.to_flate2()))),
+            #[cfg(feature = "sirocco")]
+            Format::Gz => Ok(Self::Gz(GzEncoder::new(
+                sirocco::Format::Gzip,
+                compression.to_sirocco(),
+                writer,
+            ))),
             #[cfg(feature = "bzip2")]
             Format::Bz => Ok(Self::Bz(BzEncoder::new(writer, compression.to_bzip2()))),
-            #[cfg(feature = "flate2")]
+            #[cfg(all(feature = "flate2", not(feature = "sirocco")))]
             Format::Zlib => Ok(Self::Zlib(ZlibEncoder::new(
                 writer,
                 compression.to_flate2(),
+            ))),
+            #[cfg(feature = "sirocco")]
+            Format::Zlib => Ok(Self::Zlib(ZlibEncoder::new(
+                sirocco::Format::Zlib,
+                compression.to_sirocco(),
+                writer,
             ))),
             #[cfg(feature = "xz")]
             Format::Xz => Ok(Self::Xz(XzEncoder::new(writer, compression.to_xz()))),
@@ -207,6 +222,18 @@ impl Compression {
             Self::Default => flate2::Compression::default(),
             Self::Best => flate2::Compression::best(),
             Self::Level(i) => flate2::Compression::new(i),
+        }
+    }
+
+    /// Levels above 9 are clamped to 9.
+    #[cfg(feature = "sirocco")]
+    fn to_sirocco(self) -> sirocco::deflate::Level {
+        use sirocco::deflate::Level;
+        match self {
+            Self::Fast => Level::FASTEST,
+            Self::Default => Level::DEFAULT,
+            Self::Best => Level::BEST,
+            Self::Level(i) => Level::new(i.min(9) as u8),
         }
     }
 

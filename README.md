@@ -24,6 +24,7 @@ Currently the following formats are supported:
 
 Unused formats can be disabled via crate's features.
 By default all formats are enabled.
+The optional `sirocco` feature encodes and decodes gzip and zlib with [sirocco](https://docs.rs/sirocco/latest/sirocco/), which is faster than `flate2`.
 
 
 ## Examples

@@ -14,6 +14,7 @@ include = ["**/*.rs", "Cargo.toml", "README.md", "LICENSE"]
 [dependencies]
 bzip2 = { version = "0.6.1", optional = true }
 flate2 = { version = "1.1.5", optional = true }
+sirocco = { version = "0.4.1", optional = true }
 xz = { package = "liblzma", version = "0.4.5", optional = true }
 zstd = { version = "0.13.3", optional = true }
 
@@ -27,6 +28,8 @@ default = ["bzip2", "flate2", "xz", "zstd"]
 nightly = []
 bzip2 = ["dep:bzip2"]
 flate2 = ["dep:flate2"]
+# Encode and decode gzip and zlib with sirocco instead of flate2.
+sirocco = ["flate2", "dep:sirocco"]
 xz = ["dep:xz"]
 zstd = ["dep:zstd"]
 
