@@ -65,7 +65,7 @@ where
         let buf_len: usize = u.int_in_range(0..=16 * 4096)?;
         let mut reader = f(expected.clone(), u);
         let mut actual: Vec<u8> = vec![0_u8; buf_len];
-        let mut borrowed_buf: BorrowedBuf = (&mut actual[..]).into();
+        let mut borrowed_buf: BorrowedBuf<u8> = (&mut actual[..]).into();
         reader.read_buf(borrowed_buf.unfilled()).unwrap();
         let n = borrowed_buf.len();
         assert_eq!(
@@ -196,7 +196,7 @@ where
         let mut reader = f(expected.clone(), u);
         let buf_len = u.int_in_range(0..=expected.len()).unwrap();
         let mut actual: Vec<u8> = vec![0_u8; buf_len];
-        let mut borrowed_buf: BorrowedBuf = (&mut actual[..]).into();
+        let mut borrowed_buf: BorrowedBuf<u8> = (&mut actual[..]).into();
         reader.read_buf_exact(borrowed_buf.unfilled()).unwrap();
         let n = borrowed_buf.len();
         assert_eq!(buf_len, n);
