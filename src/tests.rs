@@ -163,6 +163,61 @@ macro_rules! define_decoder_tests {
                 AnyDecoder::new(reader)
             }
 
+            #[test]
+            fn does_not_wait_for_more_bytes_when_they_cannot_change_the_format() {
+                let cases: [&[&[u8]]; 6] = [
+                    &[b"o"],
+                    &[b"ok\n"],
+                    &[b"hello"],
+                    // the first chunks may be the start of a format, which the next one rules out
+                    &[b"B", b"\n"],
+                    &[b"\x1f", b"x\n"],
+                    &[b"x", b"\n"],
+                ];
+                for chunks in cases {
+                    let data = chunks.concat();
+                    let mut reader = AnyDecoder::new(std::io::BufReader::new(LiveReader(chunks)));
+                    let mut actual = Vec::new();
+                    while actual.len() < data.len() {
+                        let mut buf = [0_u8; 16];
+                        let n = reader.read(&mut buf).unwrap();
+                        actual.extend_from_slice(&buf[..n]);
+                    }
+                    assert_eq!(data, actual);
+                    assert_eq!(crate::Format::Verbatim, reader.kind().unwrap());
+                }
+            }
+
+            #[cfg(feature = "nightly")]
+            #[test]
+            fn read_buf_does_not_wait_for_more_bytes_after_the_magic_bytes() {
+                let mut reader =
+                    AnyDecoder::new(std::io::BufReader::new(LiveReader(&[b"B", b"\n"])));
+                let mut storage = [std::mem::MaybeUninit::<u8>::uninit(); 16];
+                let mut buf = std::io::BorrowedBuf::from(&mut storage[..]);
+                reader.read_buf(buf.unfilled()).unwrap();
+                assert_eq!(b"B\n", buf.filled());
+            }
+
+            /// A stream that has the chunks of `self.0`, one per read, and no more bytes yet, as a pipe whose writer
+            /// keeps it open.
+            struct LiveReader(&'static [&'static [u8]]);
+
+            impl std::io::Read for LiveReader {
+                fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                    let Some((chunk, rest)) = self.0.split_first() else {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::WouldBlock,
+                            "no more bytes yet",
+                        ));
+                    };
+                    // the chunks are shorter than any buffer they are read into
+                    buf[..chunk.len()].copy_from_slice(chunk);
+                    self.0 = rest;
+                    Ok(chunk.len())
+                }
+            }
+
             fn write_some_read_any<W: Write + Finish<Vec<u8>>>(
                 mut writer: W,
                 u: &mut Unstructured,

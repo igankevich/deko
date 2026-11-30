@@ -13,6 +13,7 @@ mod constants;
 mod decoder;
 mod format;
 mod inner_decoder;
+mod magic;
 mod magic_reader;
 pub mod read;
 #[cfg(test)]
@@ -25,6 +26,7 @@ pub(crate) use self::constants::*;
 pub(crate) use self::decoder::*;
 pub use self::format::*;
 pub(crate) use self::inner_decoder::*;
+pub(crate) use self::magic::*;
 pub(crate) use self::magic_reader::*;
 pub(crate) use self::tests::*;
 pub use self::write::AnyEncoder;
