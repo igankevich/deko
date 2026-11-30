@@ -10,11 +10,11 @@
 
 ## [0.5.0] - 2025-05-04
 
-- Multi-decoders (#13)
+Multi-decoders (#13)
 
 ## [0.4.0] - 2024-12-31
 
-- Implement `read::AnyDecoder`. (#12)
+Implement `read::AnyDecoder`. (#12)
 
 ## [0.3.0] - 2024-12-17
 
