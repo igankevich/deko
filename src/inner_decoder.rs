@@ -30,8 +30,6 @@ pub(crate) use import_decoders;
 
 macro_rules! define_inner_decoder {
     ($trait: ident) => {
-        use crate::MAX_MAGIC_BYTES;
-
         crate::import_decoders!($trait);
 
         enum InnerDecoder<R: $trait> {
@@ -55,35 +53,30 @@ macro_rules! define_inner_decoder {
                 fail_on_unknown_format: bool,
             ) -> Result<Self, Error> {
                 let magic = reader.read_magic()?;
-                let magic = if magic.len() >= MAX_MAGIC_BYTES {
-                    magic
-                } else {
+                let magic = if crate::needs_more_magic(magic) {
                     reader.read_magic_slow()?
+                } else {
+                    magic
                 };
                 match magic {
-                    // https://tukaani.org/xz/xz-file-format-1.0.4.txt
                     #[cfg(feature = "xz")]
-                    [0xfd, b'7', b'z', b'X', b'Z', 0, ..] => {
+                    magic if magic.starts_with(crate::XZ_MAGIC) => {
                         Ok(InnerDecoder::Xz(XzDecoder::new_multi_decoder(reader)))
                     }
-                    // RFC8878
                     #[cfg(feature = "zstd")]
-                    [0x28, 0xb5, 0x2f, 0xfd, ..] => Ok(InnerDecoder::Zstd(
+                    magic if magic.starts_with(crate::ZSTD_MAGIC) => Ok(InnerDecoder::Zstd(
                         crate::zstd_decoder_new!($trait, reader)?,
                     )),
-                    // RFC1952
                     #[cfg(feature = "flate2")]
-                    [0x1f, 0x8b, 0x08, ..] => Ok(InnerDecoder::Gz(MultiGzDecoder::new(reader))),
-                    // https://en.wikipedia.org/wiki/Bzip2
+                    magic if magic.starts_with(crate::GZ_MAGIC) => {
+                        Ok(InnerDecoder::Gz(MultiGzDecoder::new(reader)))
+                    }
                     #[cfg(feature = "bzip2")]
-                    [b'B', b'Z', b'h', ..] => Ok(InnerDecoder::Bz(BzDecoder::new(reader))),
-                    // https://www.rfc-editor.org/rfc/rfc1950
+                    magic if magic.starts_with(crate::BZ_MAGIC) => {
+                        Ok(InnerDecoder::Bz(BzDecoder::new(reader)))
+                    }
                     #[cfg(feature = "flate2")]
-                    [cmf, flg, ..]
-                        if zlib_cm(*cmf) == 8
-                            && zlib_cinfo(*cmf) <= 7
-                            && ((*cmf as u16) * 256 + (*flg as u16)) % 31 == 0 =>
-                    {
+                    [cmf, flg, ..] if crate::is_zlib_header(*cmf, *flg) => {
                         Ok(InnerDecoder::Zlib(ZlibDecoder::new(reader)))
                     }
                     // TODO pbzx
@@ -94,16 +87,6 @@ macro_rules! define_inner_decoder {
                     _ => Ok(InnerDecoder::Reader(reader)),
                 }
             }
-        }
-
-        #[cfg(feature = "flate2")]
-        const fn zlib_cm(x: u8) -> u8 {
-            x & 0b1111
-        }
-
-        #[cfg(feature = "flate2")]
-        const fn zlib_cinfo(x: u8) -> u8 {
-            (x >> 4) & 0b1111
         }
     };
 }

@@ -62,9 +62,8 @@ macro_rules! define_magic_reader {
                 if self.first == self.last {
                     self.reader.read(buf)
                 } else {
-                    let mut n = self.do_read(buf)?;
-                    n += self.reader.read(&mut buf[n..])?;
-                    Ok(n)
+                    // The rest is not read in the same call, as the stream may have no more bytes yet.
+                    self.do_read(buf)
                 }
             }
 
@@ -121,10 +120,12 @@ macro_rules! define_magic_reader {
 
             #[cfg(feature = "nightly")]
             fn read_buf(&mut self, mut buf: BorrowedCursor<'_, u8>) -> Result<(), Error> {
-                if self.first != self.last {
-                    self.do_read_buf(&mut buf)?;
+                if self.first == self.last {
+                    self.reader.read_buf(buf)
+                } else {
+                    // The rest is not read in the same call, as in `read`.
+                    self.do_read_buf(&mut buf).map(|_| ())
                 }
-                self.reader.read_buf(buf)
             }
 
             #[cfg(feature = "nightly")]
@@ -162,10 +163,10 @@ macro_rules! define_magic_reader {
                 let len = vec.len();
                 let mut reader = MagicReader::new(vec);
                 let magic = reader.read_magic().unwrap();
-                let magic = if magic.len() >= MAX_MAGIC_BYTES {
-                    magic
-                } else {
+                let magic = if crate::needs_more_magic(magic) {
                     reader.read_magic_slow().unwrap()
+                } else {
+                    magic
                 };
                 assert!(
                     len >= magic.len(),
@@ -217,8 +218,8 @@ macro_rules! define_read_magic {
                         return Ok(&self.buf[..self.last]);
                     }
                     self.last += n;
-                    if self.last == MAX_MAGIC_BYTES {
-                        return Ok(&self.buf[..]);
+                    if !crate::needs_more_magic(&self.buf[..self.last]) {
+                        return Ok(&self.buf[..self.last]);
                     }
                 }
             }
@@ -245,8 +246,8 @@ macro_rules! define_read_magic {
                     self.buf[self.last..(self.last + n)].copy_from_slice(&buf[..n]);
                     self.reader.consume(n);
                     self.last += n;
-                    if self.last == MAX_MAGIC_BYTES {
-                        return Ok(&self.buf[..]);
+                    if !crate::needs_more_magic(&self.buf[..self.last]) {
+                        return Ok(&self.buf[..self.last]);
                     }
                 }
             }
