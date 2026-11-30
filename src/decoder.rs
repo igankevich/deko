@@ -174,13 +174,13 @@ macro_rules! define_decoder {
             }
 
             #[cfg(feature = "nightly")]
-            fn read_buf(&mut self, buf: BorrowedCursor<'_>) -> Result<(), Error> {
+            fn read_buf(&mut self, buf: BorrowedCursor<'_, u8>) -> Result<(), Error> {
                 self.detect()?;
                 dispatch_mut!(self.inner, Read::read_buf, buf)
             }
 
             #[cfg(feature = "nightly")]
-            fn read_buf_exact(&mut self, buf: BorrowedCursor<'_>) -> Result<(), Error> {
+            fn read_buf_exact(&mut self, buf: BorrowedCursor<'_, u8>) -> Result<(), Error> {
                 self.detect()?;
                 dispatch_mut!(self.inner, Read::read_buf_exact, buf)
             }
